@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-levinative
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate tag and installer version
+        run: python scripts/package_release.py --tag '${{ github.event.release.tag_name }}' --check-version
+
+  build:
+    needs: validate
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ github.event.release.tag_name }}
+
+  update-release-notes:
+    needs: validate
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      - id: extract-release-notes
+        uses: ffurrer2/extract-release-notes@v3
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          body: |
+            ${{ steps.extract-release-notes.outputs.release_notes }}
+
+  publish:
+    needs: [build, update-release-notes]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: levinative-build-server
+          path: build/release/server
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: levinative-build-client
+          path: build/release/client
+
+      - name: Assemble and verify six release archives
+        run: python scripts/package_release.py --tag '${{ github.event.release.tag_name }}' --inputs build/release --output build/dist --verify-existing
+
+      - name: Checkout xmake package repository
+        uses: actions/checkout@v7
+        with:
+          repository: LeviRuntime/xmake-repo
+          token: ${{ secrets.XMAKE_REPO_TOKEN }}
+          path: build/xmake-repo
+
+      - name: Validate package updates before publishing
+        run: python scripts/update_package.py --repository build/xmake-repo --tag '${{ github.event.release.tag_name }}' --assets build/dist
+
+      - name: Publish verified archives
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          fail_on_unmatched_files: true
+          overwrite_files: false
+          files: |
+            build/dist/*.zip
+
+      - name: Update and push published package versions
+        run: python scripts/update_package.py --repository build/xmake-repo --tag '${{ github.event.release.tag_name }}' --assets build/dist --commit

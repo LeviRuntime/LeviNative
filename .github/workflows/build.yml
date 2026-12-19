@@ -1,0 +1,66 @@
+name: Build
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to build
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        target_type: [server, client]
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: xmake-io/github-action-setup-xmake@v1
+
+      - name: Setup LLVM
+        uses: ZhongRuoyu/setup-llvm@v0
+        with:
+          llvm-version: 22
+
+      - name: Update package repositories
+        run: xmake repo -u
+
+      - name: Configure
+        run: xmake f -a x64 -m release -p windows --target_type=${{ matrix.target_type }} -y -vD
+
+      - name: Build plugin and generator
+        run: xmake build -y -j 2 LeviNative
+
+      - name: Package service and data SDKs
+        run: xmake package -y
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: levinative-build-${{ matrix.target_type }}
+          path: |
+            bin/LeviNative/
+            bin/LeviNative-SDK/
+            bin/LeviNativeData-SDK/
+            bin/LeviNativeGenerate/
+          if-no-files-found: error
+          compression-level: 0
