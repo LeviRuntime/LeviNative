@@ -63,4 +63,3 @@ jobs:
             bin/LeviNativeData-SDK/
             bin/LeviNativeGenerate/
           if-no-files-found: error
-          compression-level: 0
