@@ -1,7 +1,7 @@
 package("levinative")
     set_kind("library", { headeronly = true })
     set_homepage("https://github.com/LeviRuntime/LeviNative")
-    set_description("LeviNative service headers and metadata SDK for LeviLamina plugins")
+    set_description("LeviNative service headers and data library SDK for LeviLamina plugins")
     set_license("GPL-3.0")
     local base = "https://github.com/LeviRuntime/LeviNative/releases/download/v$(version)/"
     for _, side in ipairs({ "server", "client" }) do

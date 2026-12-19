@@ -90,8 +90,6 @@ def assemble(inputs, output, version):
         plans[f"levinative-sdk-{side}-windows-x64.zip"] = (
             documents
             | {"include/" + name: file for name, file in (service | data).items()}
-            | tree(runtime / "metadata", "metadata/")
-            | tree(runtime / "lib", "lib/")
             | {"lib/LeviNativeData.lib": library}
         )
 
